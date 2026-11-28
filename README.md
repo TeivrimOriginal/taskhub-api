@@ -774,3 +774,18 @@ MIT — see [LICENSE](LICENSE).
 Built as a portfolio project to demonstrate production-oriented FastAPI/Python/PostgreSQL
 engineering: async programming, clean architecture, database design, testing, CI/CD and
 observability.
+
+## Deploy to Vercel
+
+Vercel detects the FastAPI app at `app/main.py`. Python 3.12 is pinned in `.python-version`; `requirements.txt` mirrors `requirements.lock.txt`.
+
+Set these Vercel Project Environment Variables before deploying:
+
+- `ENVIRONMENT=production`
+- `SECRET_KEY` — unique random string, at least 32 characters
+- `POSTGRES_ASYNC_URI` / `POSTGRES_SYNC_URI` (or the `POSTGRES_*` parts) pointing to a managed PostgreSQL
+- `REDIS_URL`, `REDIS_CACHE_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` pointing to a managed Redis
+- `CORS_ORIGINS`, `ALLOWED_HOSTS` for your domain
+- `FIRST_SUPERUSER_EMAIL` / `FIRST_SUPERUSER_PASSWORD` for the bootstrap admin
+
+Vercel serves the API only. The Celery `worker` and `beat` processes are long-running and must be hosted separately (Docker Compose is included for a full local stack).

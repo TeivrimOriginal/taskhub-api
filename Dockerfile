@@ -16,12 +16,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
 
-# Build deps for the wheels that have no manylinux build (psycopg binary is preferred,
-# but keep the compiler around so a missing wheel cannot break the build).
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
-
+# All pinned wheels ship manylinux binaries (psycopg-binary, asyncpg, cryptography,
+# bcrypt), so no apt/compiler layer is needed — that also keeps builds immune to
+# flaky Debian mirror responses.
 WORKDIR /build
 
 # Dependencies first: this layer stays cached until requirements.lock.txt changes.
@@ -39,10 +36,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     APP_ENV=production
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl libpq5 \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 --shell /usr/sbin/nologin taskhub
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin taskhub
 
 COPY --from=builder /opt/venv /opt/venv
 

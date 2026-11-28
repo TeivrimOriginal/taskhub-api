@@ -1,0 +1,13 @@
+.github/
+tests/
+docs/
+scripts/
+docker/
+nginx/
+docker-compose.yml
+docker-compose.host.yml
+alembic/
+alembic.ini
+__pycache__/
+*.pyc
+.env
