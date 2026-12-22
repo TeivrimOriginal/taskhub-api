@@ -56,9 +56,7 @@ def get_redis(settings: Settings | None = None) -> aioredis.Redis:
     global _client  # noqa: PLW0603
     if _client is None:
         resolved = settings or get_settings()
-        # `redis.asyncio.from_url` ships without annotations; the ignore is scoped to
-        # that one call rather than loosening the module.
-        _client = aioredis.from_url(  # type: ignore[no-untyped-call]
+        _client = aioredis.from_url(
             resolved.redis_url,
             encoding="utf-8",
             decode_responses=True,
