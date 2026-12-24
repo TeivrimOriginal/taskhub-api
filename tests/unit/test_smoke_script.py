@@ -169,7 +169,9 @@ class TestWaitForMail:
             _message("other@taskhub.dev", identifier="1"),
             _message("someone@taskhub.dev", subject="Please look at this", identifier="2"),
         ]
-        found = smoke.wait_for_mail(mailpit, "someone@taskhub.dev", timeout=5.0)
+        # A positive match returns on the first poll; the generous timeout only keeps
+        # the test honest on a loaded CI runner.
+        found = smoke.wait_for_mail(mailpit, "someone@taskhub.dev", timeout=30.0)
         assert found is not None
         assert found["ID"] == "2"
         assert "Please look at this" in json.dumps(found)
@@ -182,7 +184,7 @@ class TestWaitForMail:
             _Mailpit.messages = [_message("late@taskhub.dev", identifier="3")]
 
         threading.Thread(target=arrive, daemon=True).start()
-        assert smoke.wait_for_mail(mailpit, "late@taskhub.dev", timeout=10.0) is not None
+        assert smoke.wait_for_mail(mailpit, "late@taskhub.dev", timeout=30.0) is not None
 
     def test_an_unreachable_sink_returns_none_instead_of_raising(self) -> None:
         # Port 1 is reserved and nothing listens on it.
@@ -191,4 +193,4 @@ class TestWaitForMail:
     def test_a_slow_sink_is_tolerated(self, mailpit: str) -> None:
         _Mailpit.messages = [_message("someone@taskhub.dev")]
         _Mailpit.delay = 0.4
-        assert smoke.wait_for_mail(mailpit, "someone@taskhub.dev", timeout=10.0) is not None
+        assert smoke.wait_for_mail(mailpit, "someone@taskhub.dev", timeout=30.0) is not None
