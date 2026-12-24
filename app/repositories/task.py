@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import ColumnElement, Select, exists, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,6 +18,8 @@ from app.repositories.base import BaseRepository
 
 _ALIVE = Task.deleted_at.is_(None)
 _OPEN_STATUSES = (TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.IN_REVIEW)
+#: The text-search config baked into `Task.search_vector` — must match the generated column.
+_TS_CONFIG: ColumnElement[str] = literal_column("'simple'")
 
 
 class TaskRepository(BaseRepository[Task]):
@@ -50,6 +52,7 @@ class TaskRepository(BaseRepository[Task]):
         status: TaskStatus | None = None,
         priority: TaskPriority | None = None,
         search: str | None = None,
+        q: str | None = None,
         tag_ids: list[uuid.UUID] | None = None,
         overdue_only: bool = False,
         due_before: datetime | None = None,
@@ -84,6 +87,13 @@ class TaskRepository(BaseRepository[Task]):
         if search:
             pattern = f"%{search.strip()}%"
             stmt = stmt.where(or_(Task.title.ilike(pattern), Task.description.ilike(pattern)))
+        if q and q.strip():
+            # Full-text match against the generated `search_vector`; `websearch_to_tsquery`
+            # understands `-exclude`, `"phrase"` and `OR` and never raises on odd input,
+            # unlike `to_tsquery`.
+            stmt = stmt.where(
+                Task.search_vector.op("@@")(func.websearch_to_tsquery(_TS_CONFIG, q.strip()))
+            )
         if tag_ids:
             # One EXISTS per tag means "carries every requested tag", which a single
             # `IN (...)` on the association table cannot express.

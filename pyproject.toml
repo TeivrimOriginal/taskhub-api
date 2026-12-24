@@ -200,6 +200,9 @@ max-complexity = 14
 [tool.ruff.lint.pylint]
 max-args = 12
 max-positional-args = 12
+# Same reason as the mccabe limit above: `make_listing` adds one `if` per filter, and
+# the full-text branch makes that thirteen.
+max-branches = 13
 
 [tool.ruff.lint.flake8-unused-arguments]
 # `_current_user: CurrentUser` is a dependency with no use in the body — that is how a

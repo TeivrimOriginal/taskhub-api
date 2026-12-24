@@ -89,6 +89,7 @@ TASK_ALIASES: dict[str, str] = {
     "priority": "priority",
     "assignee_id": "assignee_id",
     "search": "search",
+    "q": "q",
     "tag": "tag_ids",
     "overdue": "overdue_only",
     "due_before": "due_before",
@@ -96,6 +97,7 @@ TASK_ALIASES: dict[str, str] = {
 
 PROJECT_ALIASES: dict[str, str] = {
     "search": "search",
+    "q": "q",
     "is_active": "is_active",
 }
 
@@ -136,6 +138,13 @@ async def task_filters(
     search: Annotated[
         str | None, Query(max_length=200, description="Match title or description")
     ] = None,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Full-text search over title and description (websearch syntax)",
+        ),
+    ] = None,
     tag: Annotated[
         list[uuid.UUID] | None,
         Query(description="Repeatable: only tasks carrying every listed tag"),
@@ -166,6 +175,7 @@ async def task_filters(
             "assignee_id": assignee_id,
             "mine": mine,
             "search": search,
+            "q": q,
             "tag": list(tag) if tag else None,
             "overdue": overdue,
             "due_before": due_before,
@@ -178,11 +188,18 @@ async def project_filters(
     search: Annotated[
         str | None, Query(max_length=120, description="Match name or description")
     ] = None,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=120,
+            description="Full-text search over name and description (websearch syntax)",
+        ),
+    ] = None,
     is_active: Annotated[bool | None, Query(description="Filter by active flag")] = None,
 ) -> FilterSet:
     """Declare every filter of ``GET /projects`` in one place."""
     return FilterSet(
-        values={"search": search, "is_active": is_active},
+        values={"search": search, "q": q, "is_active": is_active},
         aliases=PROJECT_ALIASES,
     )
 

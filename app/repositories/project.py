@@ -5,13 +5,16 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.project import Project
 from app.models.task import Task
 from app.repositories.base import BaseRepository
+
+#: The text-search config baked into `Project.search_vector` — must match the generated column.
+_TS_CONFIG: ColumnElement[str] = literal_column("'simple'")
 
 
 class ProjectRepository(BaseRepository[Project]):
@@ -31,6 +34,7 @@ class ProjectRepository(BaseRepository[Project]):
         *,
         owner_id: uuid.UUID | None = None,
         search: str | None = None,
+        q: str | None = None,
         is_active: bool | None = None,
     ) -> Select[Any]:
         """Build the filtered `SELECT` used by `GET /projects`.
@@ -46,6 +50,10 @@ class ProjectRepository(BaseRepository[Project]):
         if search:
             pattern = f"%{search.strip()}%"
             stmt = stmt.where(or_(Project.name.ilike(pattern), Project.description.ilike(pattern)))
+        if q and q.strip():
+            stmt = stmt.where(
+                Project.search_vector.op("@@")(func.websearch_to_tsquery(_TS_CONFIG, q.strip()))
+            )
         return stmt.order_by(Project.created_at.desc())
 
     async def recalculate_counters(self, project_id: uuid.UUID) -> None:

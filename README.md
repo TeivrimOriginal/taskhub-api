@@ -338,14 +338,14 @@ DELETE /api/v1/users/{user_id}           admin: soft delete
 POST   /api/v1/users/{user_id}/activate  admin: restore soft-deleted user
 
 POST   /api/v1/projects                  create project
-GET    /api/v1/projects                  list: pagination, ?search=, ?is_active=
+GET    /api/v1/projects                  list: pagination, ?search=, ?q=, ?is_active=
 GET    /api/v1/projects/{project_id}     detail with task counters
 PATCH  /api/v1/projects/{project_id}     owner or admin
 DELETE /api/v1/projects/{project_id}     owner or admin
-GET    /api/v1/projects/{project_id}/tasks   tasks of a project (filters: status, priority, assignee, tag)
+GET    /api/v1/projects/{project_id}/tasks   tasks of a project (filters: status, priority, assignee, tag, q)
 
 POST   /api/v1/tasks                     create task (optionally enqueues notification)
-GET    /api/v1/tasks                     list across projects with the same filter set
+GET    /api/v1/tasks                     list across projects with the same filter set (incl. ?q= full-text)
 GET    /api/v1/tasks/{task_id}           detail with comments + tags
 PATCH  /api/v1/tasks/{task_id}           change status/priority/assignee/dates
 DELETE /api/v1/tasks/{task_id}           owner, project owner or admin
@@ -450,7 +450,7 @@ Security details worth reviewing:
 
 ```text
 taskhub-api/
-├── alembic/                     # migrations (env.py, versions/0001, versions/0002)
+├── alembic/                     # migrations (env.py, versions/0001, 0002, 0003)
 ├── app/
 │   ├── api/
 │   │   ├── deps.py              # DI: session, current user, roles, pagination
@@ -601,6 +601,10 @@ and the indexes the API's filters actually use — including **partial** indexes
 (`WHERE deleted_at IS NULL`), because every listing hides soft-deleted rows.
 `0002_add_trigram_indexes.py` adds the GIN/`gin_trgm_ops` indexes that make
 `?search=` (an `ILIKE '%term%'` query) an index scan instead of a sequential scan.
+`0003_add_fulltext_search.py` adds a STORED generated `tsvector` column (kept in sync by
+PostgreSQL) and a GIN index to `projects` and `tasks`; it backs `?q=`, which uses
+`websearch_to_tsquery('simple', ...)` so `-exclude`, `"phrase"` and `OR` work while
+`?search=` keeps its substring semantics.
 
 `make migration-check` runs `alembic check`, which fails if the models and the migrations
 ever disagree.
@@ -757,8 +761,6 @@ CI (`.github/workflows/ci.yml`) runs eight jobs, each named after what it checks
   derived from the query object instead of hand-written strings.
 - **API versioning**: the `/api/v1` prefix is already in place; add `Deprecation`
   headers and a sunset policy for `/v1` before `/v2`.
-- **Full-text search**: `tsvector` + GIN index for projects and tasks, exposed as
-  `?q=` with `websearch_to_tsquery`.
 - **Event-driven parts**: publish task events to a stream (Redis Streams / Kafka) and
   build notifications on top, instead of calling services directly.
 - **SLOs**: alert rules on `http_request_duration_seconds` p95 and error budget burn.

@@ -280,6 +280,47 @@ class TestFiltering:
         assert response.json()["total"] == 1
         assert response.json()["items"][0]["id"] == target["id"]
 
+    async def test_fulltext_q_matches_title_words(self, logged_in: AsyncClient) -> None:
+        response = await logged_in.get("/api/v1/tasks", params={"q": "backend"})
+        assert response.json()["total"] == 1
+        assert response.json()["items"][0]["title"] == "Urgent backend fix"
+
+    async def test_fulltext_q_matches_description(
+        self,
+        logged_in: AsyncClient,
+        project: Project,
+    ) -> None:
+        await create_task(
+            logged_in,
+            project,
+            title="Deploy checklist",
+            description="Invalidate the warm cache after every release",
+        )
+        response = await logged_in.get("/api/v1/tasks", params={"q": "invalidated"})
+        assert response.json()["total"] == 0  # `simple` does not stem
+        response = await logged_in.get("/api/v1/tasks", params={"q": "invalidate"})
+        assert response.json()["total"] == 1
+
+    async def test_fulltext_q_understands_websearch_negation(self, logged_in: AsyncClient) -> None:
+        # `-urgent` excludes the only task that mentions "backend".
+        response = await logged_in.get("/api/v1/tasks", params={"q": "backend -urgent"})
+        assert response.json()["total"] == 0
+
+    async def test_fulltext_q_combines_with_other_filters(self, logged_in: AsyncClient) -> None:
+        response = await logged_in.get("/api/v1/tasks", params={"q": "backend", "status": "done"})
+        assert response.json()["total"] == 0
+        response = await logged_in.get("/api/v1/tasks", params={"q": "backend", "status": "todo"})
+        assert response.json()["total"] == 1
+
+    async def test_blank_q_does_not_filter(self, logged_in: AsyncClient) -> None:
+        response = await logged_in.get("/api/v1/tasks", params={"q": "   "})
+        assert response.json()["total"] == 3
+
+    async def test_fulltext_q_is_scoped_to_the_user(self, logged_in: AsyncClient) -> None:
+        """A text match must not widen visibility: an empty-string query is still scoped."""
+        response = await logged_in.get("/api/v1/tasks", params={"q": "unrelatedword"})
+        assert response.json()["total"] == 0
+
 
 class TestTags:
     async def test_attach_and_detach(

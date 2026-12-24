@@ -114,6 +114,24 @@ class TestList:
         miss = await logged_in.get("/api/v1/projects", params={"search": "nothing-here"})
         assert miss.json()["total"] == 0
 
+    async def test_fulltext_q_filters_by_words(
+        self,
+        logged_in: AsyncClient,
+        project: Project,
+    ) -> None:
+        created = await logged_in.post(
+            "/api/v1/projects",
+            json={"name": "Analytics revamp", "description": "Quarterly reports"},
+        )
+        assert created.status_code == 201
+
+        hit = await logged_in.get("/api/v1/projects", params={"q": "reports"})
+        assert hit.json()["total"] == 1
+        assert hit.json()["items"][0]["id"] == created.json()["id"]
+
+        miss = await logged_in.get("/api/v1/projects", params={"q": "unrelatedword"})
+        assert miss.json()["total"] == 0
+
     async def test_filter_by_active_flag(
         self,
         logged_in: AsyncClient,

@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Computed,
     DateTime,
     Enum as SAEnum,
     ForeignKey,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Text,
     text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import TaskPriority, TaskStatus
@@ -63,6 +65,8 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
             postgresql_using="gin",
             postgresql_ops={"title": "gin_trgm_ops"},
         ),
+        # GIN index backing `?q=` (full-text search over title and description).
+        Index("ix_tasks_search_vector", "search_vector", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -77,6 +81,19 @@ class Task(TimestampMixin, SoftDeleteMixin, Base):
 
     title: Mapped[str] = mapped_column(String(length=200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, default=None)
+
+    # Maintained by PostgreSQL itself: a STORED generated column can never drift from
+    # the text it indexes, which is the bug a trigger or application-side update has.
+    # `simple` is the language-neutral config, because the API accepts text in any
+    # language and there is no second dictionary to install.
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(description, ''))",
+            persisted=True,
+        ),
+        nullable=True,
+    )
 
     status: Mapped[TaskStatus] = mapped_column(
         SAEnum(
